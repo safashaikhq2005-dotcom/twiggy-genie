@@ -1,9 +1,9 @@
 /**
  * Voice ordering.
  *  STT: Groq whisper-large-v3-turbo (free tier), handles English, Hindi and Hinglish.
- *  TTS: edge (free Microsoft Edge neural voices, no key), azure (Speech F0 free tier),
- *       sarvam (Indian voices, free credits). The 4th option, the browser's
- *       speechSynthesis, runs client-side and is the final fallback.
+ *  STT fallback: Deepgram nova-3.
+ *  TTS: cartesia (Sonic), elevenlabs, edge (free Microsoft neural voices, no key);
+ *       the browser's speechSynthesis runs client-side as the last fallback.
  */
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 import { CONFIG, upstream, xfetch, env } from "../lib/config";
@@ -26,7 +26,28 @@ export async function transcribe(audio: Buffer, mime: string, language?: string)
   return { text: String(j.text || "").trim(), model: CONFIG.groqSttModel };
 }
 
-export type TtsProvider = "edge" | "azure" | "sarvam";
+/** Deepgram nova-3 (multilingual) - used when Groq is missing or fails. */
+async function deepgramStt(audio: Buffer, mime: string) {
+  const u = upstream("deepgram");
+  if (!u.configured) throw new Error("Deepgram not configured");
+  const r = await xfetch(`${u.base}/v1/listen?model=nova-3&smart_format=true&language=multi`, { method: "POST", headers: { ...u.headers, "Content-Type": mime || "audio/webm" }, body: new Uint8Array(audio) as any, timeoutMs: 30000 });
+  if (!r.ok) throw new Error(`Deepgram STT ${r.status}: ${(await r.text()).slice(0, 160)}`);
+  const j: any = await r.json();
+  return { text: String(j.results?.channels?.[0]?.alternatives?.[0]?.transcript || "").trim(), model: "deepgram-nova-3" };
+}
+
+export async function transcribeAny(audio: Buffer, mime: string, language?: string) {
+  const errors: string[] = [];
+  if (upstream("groq").configured) {
+    try { return await transcribe(audio, mime, language); } catch (e: any) { errors.push(String(e.message).slice(0, 120)); }
+  }
+  if (upstream("deepgram").configured) {
+    try { return await deepgramStt(audio, mime); } catch (e: any) { errors.push(String(e.message).slice(0, 120)); }
+  }
+  throw Object.assign(new Error(errors.length ? "Speech-to-text failed: " + errors.join("; ") : "Speech-to-text is not configured (GROQ_API_KEY or DEEPGRAM_API_KEY)."), { status: errors.length ? 502 : 503 });
+}
+
+export type TtsProvider = "edge" | "cartesia" | "elevenlabs";
 
 export const VOICES = {
   edge: [
@@ -35,25 +56,20 @@ export const VOICES = {
     { id: "hi-IN-SwaraNeural", label: "Swara (Hindi)" },
     { id: "hi-IN-MadhurNeural", label: "Madhur (Hindi)" },
   ],
-  azure: [
-    { id: "en-IN-NeerjaNeural", label: "Neerja (English, India)" },
-    { id: "hi-IN-SwaraNeural", label: "Swara (Hindi)" },
-  ],
-  sarvam: [
-    { id: "anushka", label: "Anushka" },
-    { id: "abhilash", label: "Abhilash" },
-    { id: "manisha", label: "Manisha" },
-    { id: "karun", label: "Karun" },
+  cartesia: [{ id: env("CARTESIA_VOICE_ID", "9626c31c-bec5-4cca-baa8-f8ba9e84c8bc"), label: "Twiggy voice (Cartesia Sonic)" }],
+  elevenlabs: [
+    { id: "21m00Tcm4TlvDq8ikWAM", label: "Rachel" },
+    { id: "pNInz6obpgDQGcFmaJgB", label: "Adam" },
   ],
 };
 
 export function ttsAvailability() {
   return {
     edge: true,
-    azure: upstream("azure").configured,
-    sarvam: upstream("sarvam").configured,
+    cartesia: upstream("cartesia").configured,
+    elevenlabs: upstream("elevenlabs").configured,
     browser: true,
-    stt: upstream("groq").configured,
+    stt: upstream("groq").configured || upstream("deepgram").configured,
   };
 }
 
@@ -88,48 +104,32 @@ async function edgeTts(text: string, voice?: string): Promise<{ audio: Buffer; m
   return { audio, mime: "audio/mpeg" };
 }
 
-async function azureTts(text: string, voice?: string) {
-  const u = upstream("azure");
-  if (!u.configured) throw new Error("Azure TTS not configured");
-  const v = voice || (isDevanagari(text) ? "hi-IN-SwaraNeural" : "en-IN-NeerjaNeural");
-  const lang = v.slice(0, 5);
-  const ssml = `<speak version='1.0' xml:lang='${lang}'><voice name='${v}'>${xmlEsc(text)}</voice></speak>`;
-  const r = await xfetch(`${u.base}/cognitiveservices/v1`, {
-    method: "POST",
-    headers: { ...u.headers, "Content-Type": "application/ssml+xml", "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "twiggy-genie" },
-    body: ssml,
-    timeoutMs: 20000,
-  });
-  if (!r.ok) throw new Error(`Azure TTS ${r.status}`);
+async function cartesiaTts(text: string, voice?: string) {
+  const u = upstream("cartesia");
+  if (!u.configured) throw new Error("Cartesia not configured");
+  const body = { model_id: env("CARTESIA_MODEL", "sonic-2"), transcript: text, voice: { mode: "id", id: voice || VOICES.cartesia[0].id }, output_format: { container: "mp3", sample_rate: 44100, bit_rate: 128000 }, language: isDevanagari(text) ? "hi" : "en" };
+  const r = await xfetch(`${u.base}/tts/bytes`, { method: "POST", headers: { ...u.headers, "Cartesia-Version": "2025-04-16", "content-type": "application/json" }, body: JSON.stringify(body), timeoutMs: 25000 });
+  if (!r.ok) throw new Error(`Cartesia TTS ${r.status}: ${(await r.text()).slice(0, 160)}`);
   return { audio: Buffer.from(await r.arrayBuffer()), mime: "audio/mpeg" };
 }
 
-async function sarvamTts(text: string, voice?: string) {
-  const u = upstream("sarvam");
-  if (!u.configured) throw new Error("Sarvam TTS not configured");
-  const body = {
-    text: text.slice(0, 1500),
-    target_language_code: isDevanagari(text) ? "hi-IN" : "en-IN",
-    speaker: voice || env("SARVAM_SPEAKER", "anushka"),
-    model: env("SARVAM_MODEL", "bulbul:v2"),
-  };
-  const r = await xfetch(`${u.base}/text-to-speech`, { method: "POST", headers: { ...u.headers, "content-type": "application/json" }, body: JSON.stringify(body), timeoutMs: 25000 });
-  if (!r.ok) throw new Error(`Sarvam TTS ${r.status}: ${(await r.text()).slice(0, 160)}`);
-  const j: any = await r.json();
-  const b64 = j.audios?.[0];
-  if (!b64) throw new Error("Sarvam returned no audio");
-  return { audio: Buffer.from(b64, "base64"), mime: "audio/wav" };
+async function elevenTts(text: string, voice?: string) {
+  const u = upstream("elevenlabs");
+  if (!u.configured) throw new Error("ElevenLabs not configured");
+  const r = await xfetch(`${u.base}/v1/text-to-speech/${voice || VOICES.elevenlabs[0].id}?output_format=mp3_44100_128`, { method: "POST", headers: { ...u.headers, "content-type": "application/json" }, body: JSON.stringify({ text, model_id: env("ELEVENLABS_MODEL", "eleven_flash_v2_5") }), timeoutMs: 25000 });
+  if (!r.ok) throw new Error(`ElevenLabs TTS ${r.status}: ${(await r.text()).slice(0, 160)}`);
+  return { audio: Buffer.from(await r.arrayBuffer()), mime: "audio/mpeg" };
 }
 
 /** Synthesize with the requested provider, falling back edge -> (client uses browser speechSynthesis). */
 export async function synthesize(text: string, provider: TtsProvider = "edge", voice?: string) {
   const t = clean(text);
   if (!t) throw Object.assign(new Error("Nothing to say"), { status: 400 });
-  const chain: TtsProvider[] = [provider, ...(["edge", "sarvam", "azure"] as TtsProvider[]).filter((p) => p !== provider)];
+  const chain: TtsProvider[] = [provider, ...(["edge", "cartesia", "elevenlabs"] as TtsProvider[]).filter((p) => p !== provider)];
   const errors: string[] = [];
   for (const p of chain) {
     try {
-      const fn = p === "edge" ? edgeTts : p === "azure" ? azureTts : sarvamTts;
+      const fn = { edge: edgeTts, cartesia: cartesiaTts, elevenlabs: elevenTts }[p];
       const out = await fn(t, p === provider ? voice : undefined);
       return { ...out, provider: p, fallback_errors: errors };
     } catch (e: any) {

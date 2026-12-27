@@ -11,7 +11,7 @@ import { mountMcp } from "./mcp";
 import { runGenie, resetThread, type GenieEvent } from "./agent/genie";
 import { availableProviders } from "./agent/llm";
 import { embedStatus } from "./agent/rag";
-import { transcribe, synthesize, ttsAvailability, VOICES } from "./voice/voice";
+import { transcribeAny, synthesize, ttsAvailability, VOICES } from "./voice/voice";
 import { getDb, q, q1 } from "./lib/db";
 import { CONFIG } from "./lib/config";
 
@@ -167,7 +167,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.post("/api/voice/stt", requireUser, express.raw({ type: () => true, limit: "12mb" }), wrap(async (req, res) => {
     const buf = req.body as Buffer;
     if (!buf?.length) return res.status(400).json({ error: "NO_AUDIO", message: "Send audio bytes as the request body." });
-    res.json(await transcribe(buf, String(req.headers["content-type"] || "audio/webm"), req.query.lang as string));
+    res.json(await transcribeAny(buf, String(req.headers["content-type"] || "audio/webm"), req.query.lang as string));
   }));
   app.post("/api/voice/tts", requireUser, wrap(async (req, res) => {
     const out = await synthesize(String(req.body?.text || ""), req.body?.provider || "edge", req.body?.voice);

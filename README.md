@@ -10,7 +10,7 @@ Three pieces in one Node service:
 | MCP server | `server/mcp.ts`, `POST /mcp` | Remote Streamable HTTP, per-user bearer token, 13 typed tools |
 | Genie web app | `client/` | Restaurant-style site: browse, cart, orders with live tracking, a docked Genie chat that streams replies and shows every tool call, a live cart panel, and voice |
 
-Stack: Express 5 + React (Vite, Tailwind), Neon Postgres + pgvector (PGlite locally), MCP TypeScript SDK, Cloudflare Workers AI `@cf/openai/gpt-oss-20b` as the agent model (Gemini 2.5 Flash as fallback), Gemini embeddings for RAG over menus, Groq `whisper-large-v3-turbo` for speech to text, and Edge / Azure / Sarvam / browser speechSynthesis for text to speech.
+Stack: Express 5 + React (Vite, Tailwind), Neon Postgres + pgvector (PGlite locally), MCP TypeScript SDK, Cloudflare Workers AI `@cf/openai/gpt-oss-20b` as the agent model (Gemini 2.5 Flash as fallback), Gemini embeddings for RAG over menus, Groq `whisper-large-v3-turbo` for speech to text, with Deepgram nova-3 as a fallback, and Cartesia Sonic / ElevenLabs / Edge neural / browser speechSynthesis for text to speech.
 
 ## Get a test token
 

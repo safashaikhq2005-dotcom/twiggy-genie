@@ -14,7 +14,7 @@ import { useCart } from "./CartSheet";
 interface ToolStep { id: string; name: string; args: any; ok?: boolean; summary?: string; ms?: number }
 interface Turn { role: "user" | "assistant"; text: string; tools?: ToolStep[]; order?: Order; streaming?: boolean; metrics?: any; error?: boolean; status?: string }
 
-type TtsChoice = "edge" | "azure" | "sarvam" | "browser";
+type TtsChoice = "edge" | "cartesia" | "elevenlabs" | "browser";
 
 /** Minimal markdown: **bold**, line breaks and "- " bullets. Text only, never HTML injection. */
 function Rich({ text }: { text: string }) {
@@ -241,8 +241,8 @@ export function Genie({ compact = false }: { compact?: boolean }) {
             <SelectTrigger className="h-7 w-44 text-xs" data-testid="select-tts"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="edge">Edge neural (free)</SelectItem>
-              <SelectItem value="sarvam" disabled={!voiceAvail.sarvam}>Sarvam Bulbul{voiceAvail.sarvam ? "" : " (not set up)"}</SelectItem>
-              <SelectItem value="azure" disabled={!voiceAvail.azure}>Azure Speech{voiceAvail.azure ? "" : " (not set up)"}</SelectItem>
+              <SelectItem value="cartesia" disabled={!voiceAvail.cartesia}>Cartesia Sonic{voiceAvail.cartesia ? "" : " (not set up)"}</SelectItem>
+              <SelectItem value="elevenlabs" disabled={!voiceAvail.elevenlabs}>ElevenLabs{voiceAvail.elevenlabs ? "" : " (not set up)"}</SelectItem>
               <SelectItem value="browser">Browser voice</SelectItem>
             </SelectContent>
           </Select>

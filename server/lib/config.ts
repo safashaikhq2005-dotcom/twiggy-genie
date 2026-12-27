@@ -1,7 +1,7 @@
 /**
  * Central configuration + upstream HTTP helper.
  *
- * Every third-party API (Gemini, Groq, Cloudflare Workers AI, Sarvam, Azure, Neon)
+ * Every third-party API (Gemini, Groq, Cloudflare Workers AI, Neon, Cartesia, ElevenLabs, Deepgram)
  * goes through `upstream(name)`, which supports two auth modes:
  *   1. Direct:  <NAME>_API_KEY is set -> we add the provider's normal auth header.
  *   2. Proxied: <NAME>_BASE_URL + <NAME>_PROXY_TOKEN are set -> requests go to a
@@ -23,32 +23,33 @@ export const CONFIG = {
   confirmationTtlSec: envNum("CONFIRMATION_TTL_SEC", 600),
   highValueThreshold: envNum("HIGH_VALUE_THRESHOLD", 2000),
   sessionTtlDays: envNum("SESSION_TTL_DAYS", 30),
-  cloudflareAccountId: env("CLOUDFLARE_ACCOUNT_ID"),
+  cloudflareAccountId: env("CLOUDFLARE_ACCOUNT_ID") || env("CF_ACCOUNT_ID"),
   cloudflareModel: env("CLOUDFLARE_MODEL", "@cf/openai/gpt-oss-20b"),
   geminiModel: env("GEMINI_MODEL", "gemini-2.5-flash"),
   geminiEmbedModel: env("GEMINI_EMBED_MODEL", "gemini-embedding-001"),
   embedDims: 768,
   groqSttModel: env("GROQ_STT_MODEL", "whisper-large-v3-turbo"),
-  azureRegion: env("AZURE_SPEECH_REGION"),
   agentProvider: env("AGENT_PROVIDER", "cloudflare") as "cloudflare" | "gemini",
 };
 
-type Provider = "gemini" | "groq" | "cloudflare" | "sarvam" | "azure";
+type Provider = "gemini" | "groq" | "cloudflare" | "cartesia" | "elevenlabs" | "deepgram";
 
 const DEFAULT_BASE: Record<Provider, () => string> = {
   gemini: () => "https://generativelanguage.googleapis.com",
   groq: () => "https://api.groq.com",
   cloudflare: () => "https://api.cloudflare.com",
-  sarvam: () => "https://api.sarvam.ai",
-  azure: () => (CONFIG.azureRegion ? `https://${CONFIG.azureRegion}.tts.speech.microsoft.com` : ""),
+  cartesia: () => "https://api.cartesia.ai",
+  elevenlabs: () => "https://api.elevenlabs.io",
+  deepgram: () => "https://api.deepgram.com",
 };
 
 const KEY_HEADER: Record<Provider, (k: string) => Record<string, string>> = {
-  gemini: (k) => ({ Authorization: `Bearer ${k}` }),
+  gemini: (k) => ({ "x-goog-api-key": k }),
   groq: (k) => ({ Authorization: `Bearer ${k}` }),
   cloudflare: (k) => ({ Authorization: `Bearer ${k}` }),
-  sarvam: (k) => ({ "api-subscription-key": k }),
-  azure: (k) => ({ "Ocp-Apim-Subscription-Key": k }),
+  cartesia: (k) => ({ "X-API-Key": k }),
+  elevenlabs: (k) => ({ "xi-api-key": k }),
+  deepgram: (k) => ({ Authorization: `Token ${k}` }),
 };
 
 export function upstream(p: Provider): { base: string; headers: Record<string, string>; configured: boolean } {

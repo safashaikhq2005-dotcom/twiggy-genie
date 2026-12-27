@@ -11,7 +11,7 @@ Express 5 ───────────────────────�
                  → the same tools and guardrails as external clients, plus makeGate()
   agent/llm.ts   OpenAI-compatible chat: Workers AI gpt-oss-20b, falls back to Gemini 2.5 Flash
   agent/rag.ts   gemini-embedding-001 (768d) over dishes in pgvector, keyword fallback
-  voice/voice.ts STT Groq whisper-large-v3-turbo; TTS edge → azure → sarvam (browser as last resort)
+  voice/voice.ts STT Groq whisper-large-v3-turbo (Deepgram nova-3 fallback); TTS cartesia / elevenlabs / edge (browser as last resort)
   commerce/      service.ts (search, ETA, cart, preview/place, lifecycle), guardrails.ts, geo.ts
   lib/db.ts      Neon serverless Postgres, or PGlite (+pgvector) when no DATABASE_URL
 ```

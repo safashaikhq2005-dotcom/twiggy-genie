@@ -31,8 +31,13 @@ async function makeNeon(): Promise<Driver> {
     neonConfig.fetchEndpoint = () => `${proxyBase.replace(/\/$/, "")}/sql`;
     if (proxyToken) extraHeaders["x-api-key"] = proxyToken;
   }
-  neonConfig.fetchFunction = (url: string, init: any) =>
-    xfetch(url, { ...init, headers: { ...(init?.headers || {}), ...extraHeaders }, timeoutMs: 30000 });
+  neonConfig.fetchFunction = (url: string, init: any) => {
+    const h: Record<string, string> = {};
+    new Headers(init?.headers || {}).forEach((v, k) => { h[k] = v; });
+    // behind the proxy the real connection string is injected; never send the placeholder
+    if (proxyBase) delete h["neon-connection-string"];
+    return xfetch(url, { ...init, headers: { ...h, ...extraHeaders }, timeoutMs: 30000 });
+  };
   const sql = neon(conn, { fullResults: false } as any) as any;
   return {
     kind: "neon",
