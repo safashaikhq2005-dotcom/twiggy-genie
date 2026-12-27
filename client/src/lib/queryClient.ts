@@ -2,18 +2,10 @@ import { QueryClient, QueryFunction } from "@tanstack/react-query";
 
 export const API_BASE = "__PORT_5000__".startsWith("__") ? "" : "__PORT_5000__";
 
-/* Session token: kept in memory; persisted to storage only when the browser allows it. */
+/* Session token: kept in memory only (sign in again after a full reload). */
 let memToken: string | null = null;
-const KEY = "twiggy_token";
-export function getToken(): string | null {
-  if (memToken) return memToken;
-  try { memToken = window.localStorage.getItem(KEY); } catch { /* sandboxed */ }
-  return memToken;
-}
-export function setToken(t: string | null) {
-  memToken = t;
-  try { t ? window.localStorage.setItem(KEY, t) : window.localStorage.removeItem(KEY); } catch { /* ignore */ }
-}
+export function getToken(): string | null { return memToken; }
+export function setToken(t: string | null) { memToken = t; }
 export const authHeaders = (): Record<string, string> => { const t = getToken(); return t ? { Authorization: `Bearer ${t}` } : {}; };
 
 export class ApiError extends Error {

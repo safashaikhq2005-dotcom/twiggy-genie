@@ -18,3 +18,5 @@ data.db-journal
 /pgl/
 .pglite/
 pgdata/
+
+.pglite/
