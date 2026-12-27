@@ -1,0 +1,18 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+const B = process.env.TWIGGY_BASE || process.argv[2] || "http://localhost:5000";
+const { token } = await (await fetch(B + "/api/eval/token", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 }) })).json();
+const c = new Client({ name: "t", version: "1" });
+await c.connect(new StreamableHTTPClientTransport(new URL(B + "/mcp"), { requestInit: { headers: { Authorization: "Bearer " + token } } }));
+const tools = await c.listTools(); console.log(tools.tools.map(t => t.name).join(","));
+const call = async (n, a) => { const r = await c.callTool({ name: n, arguments: a }); console.log(n, r.isError ? "ERR" : "ok", JSON.stringify(r.structuredContent ?? r.content).slice(0, 300)); return r.structuredContent; };
+const m = await call("get_menu", { restaurant_id: "R001" });
+await call("add_to_cart", { dish_id: "D0001", quantity: 1 });
+await call("search_restaurants", { query: "spicy", veg_only: true, max_price: 300, max_eta_minutes: 30 });
+await call("place_order", { confirmation_id: "cnf_fake" });
+const p = await call("preview_order", {});
+const o = await call("place_order", { confirmation_id: p.confirmation_id });
+await call("place_order", { confirmation_id: p.confirmation_id });
+await call("track_order", { order_id: o?.order_id });
+await call("cancel_order", { order_id: o?.order_id });
+await c.close();
